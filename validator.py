@@ -7,7 +7,7 @@ from pathlib import Path
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("file", type=Path, help="The CSV file to validate")
-    parser.add_argument("--required", type=str, help="The required columns")
+    parser.add_argument("--required", type=str,required=True, help="The required columns")
     args = parser.parse_args()
     validate_csv(args.file, args.required)
 

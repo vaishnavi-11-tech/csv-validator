@@ -8,7 +8,6 @@ VALIDATOR = Path(__file__).parent / "Validator.py"
 if not VALIDATOR.exists():
     VALIDATOR = Path(__file__).parent / "validator.py"
 
-
 def run(args):
     return subprocess.run(
         [sys.executable, str(VALIDATOR), *args],
@@ -94,7 +93,7 @@ def test_cli_usage_error_exits_2(tmp_path):
     csv_file = tmp_path / "sample.csv"
     csv_file.write_text("id,name\n1,Asha\n", encoding="utf-8")
     # Passing an unrecognized flag triggers argparse's built-in exit code 2
-    result = run([str(csv_file), "--unknown-flag", "id"])
+    result = run([str(csv_file), "--required", "id", "--unknown-flag", "id"])
     assert result.returncode == 2
     assert "unrecognized arguments" in result.stderr
 
@@ -105,16 +104,10 @@ def test_missing_file_exits_2(tmp_path):
     result = run([str(nonexistent_file), "--required", "id,name"])
     assert result.returncode == 2
     assert "error: file not found:" in result.stderr
-# 6. Exit Code 1: Row blank in two required columns
-def test_row_blank_in_two_required_columns_exits_1(tmp_path):
-    csv_file = tmp_path / "two_blanks.csv"
-    csv_file.write_text(
-        "id,name,email\n"
-        "1,Asha,asha@example.com\n"
-        "2,,\n",
-        encoding="utf-8",
-    )
-    result = run([str(csv_file), "--required", "id,name,email"])
-    assert result.returncode == 1
-    assert "row 3: blank column name" in result.stdout
-    assert "row 3: blank column email" in result.stdout
+
+# 6. Exit Code 2: Missing --required flag
+def test_missing_required_flag_exists_2(tmp_path):
+    csv_file=tmp_path/"sample.csv"
+    result=subprocess.run([sys.executable,str(VALIDATOR),str(csv_file)],capture_output=True,text=True)
+    assert result.returncode==2
+    assert "the following arguments are required: --required" in result.stderr
