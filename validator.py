@@ -1,28 +1,60 @@
+"""Check a CSV for blank required columns and duplicate rows.
+
+Example:
+    python validator.py customers.csv --required name,email
+"""
+
 import argparse
 import csv
 import sys
 from pathlib import Path
 
 
+def parse_args():
+    """Read the file path and the list of required columns from the command line."""
+    parser = argparse.ArgumentParser(
+        description="Check a CSV for blank required values and duplicate rows."
+    )
+    # Positional: the caller must supply it, and it has no --flag.
+    parser.add_argument("path", help="Path to the CSV file")
+    # Optional: the caller writes --required name,email. Default is no required columns.
+    parser.add_argument(
+        "--required",
+        required=True,
+        default="",
+        help="Comma-separated column names that must be non-blank",
+    )
+    return parser.parse_args()
+
+
+def required_columns(raw):
+    """Turn 'name, email' into ['name', 'email']."""
+    return [name.strip() for name in raw.split(",") if name.strip()]
+
+def check_blank(rows,columns):
+    problems=[]
+    for row_number,row in enumerate(rows,start=2):
+        for name in columns:
+            value=row.get(name) or ""
+            if value.strip()=="":
+                problems.append(f"row {row_number}: blank column {name}")
+    return problems
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("file", type=Path, help="The CSV file to validate")
-    parser.add_argument("--required", type=str,required=True, help="The required columns")
-    args = parser.parse_args()
-    validate_csv(args.file, args.required)
+    args = parse_args()
+    path = Path(args.path)
+    columns = required_columns(args.required)
 
-
-def validate_csv(file, required):
-    if not file.exists():
-        print(f"error: file not found: {file}", file=sys.stderr)
+    if not path.is_file():
+        print(f"error: file not found: {path}", file=sys.stderr)
         sys.exit(2)
 
-    columns = [name.strip() for name in required.split(",") if name.strip()]
-
     problems = 0
-    seen = {}
+    # Maps a whole row to the first line number where that row appeared.
+    # A tuple can be a dict key; a list cannot. Membership works like a set.
 
-    with file.open(newline="", encoding="utf-8-sig") as handle:
+    # utf-8-sig ignores a Windows byte-order mark at the start of the file.
+    # newline="" lets the csv module handle Windows and Unix line endings.
+    with path.open(newline="", encoding="utf-8-sig") as handle:
         reader = csv.DictReader(handle)
         header = reader.fieldnames or []
 
@@ -30,26 +62,23 @@ def validate_csv(file, required):
         if missing:
             for name in missing:
                 print(f"error: missing required column: {name}", file=sys.stderr)
-                sys.exit(2)
+            sys.exit(2)
+        rows=list(reader)
+    problems=check_blank(rows,columns)
+    seen = {}
+    for row_number,row in enumerate(rows,start=2):
+        key=tuple(row.get(name,"") for name in header)
+        earlier=seen.get(key)
+        if earlier is not None:
+            problems.append(f"row {row_number}: duplicate of row {earlier}")
+        else:
+            seen[key]=row_number
 
-        for row_number, row in enumerate(reader, start=2):
-            for name in columns:
-                value = row.get(name) or ""
-                if value.strip() == "":
-                    print(f"row {row_number}: blank column {name}")
-                    problems += 1
-
-            key = tuple(row.get(name, "") for name in header)
-            if key in seen:
-                print(f"row {row_number}: duplicate of row {seen[key]}")
-                problems += 1
-            else:
-                seen[key] = row_number
-
-    if problems > 0:
-        sys.exit(1)  # exit with error code 1 if there are problems
-    else:  # if there are no problems, exit with success code 0
-        sys.exit(0)  # exit with success code 0 if there are no problems
+    if problems:
+        for problem in problems:
+            print(problem)
+        sys.exit(1)
+    sys.exit(0)
 
 
 if __name__ == "__main__":
